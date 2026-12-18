@@ -51,7 +51,7 @@ public class CodeEditor {
         area.setParagraphGraphicFactory(LineNumberFactory.get(area));
         VirtualizedScrollPane<CodeArea> scroll = new VirtualizedScrollPane<>(area);
         scroll.getStyleClass().add("code-scroll");
-        ScrollThumb.install(scroll, 44);
+        ScrollThumb.install(scroll, 64);
         ScrollThumb.gap(scroll);
         note.getStyleClass().add("hl-note");
         note.setVisible(false);
@@ -117,7 +117,22 @@ public class CodeEditor {
         if (area.getLength() > 0) area.showParagraphAtTop(0);
     }
 
-    public void setWrap(boolean wrap) { area.setWrapText(wrap); }
+    /**
+     * Перенос строк. Поле RichTextFX после смены режима само не пересчитывает уже нарисованные строки
+     * (отсюда «иногда не включается, иногда не выключается»), поэтому раскладка обновляется принудительно.
+     */
+    public void setWrap(boolean wrap) {
+        if (area.isWrapText() != wrap) area.setWrapText(wrap);
+        // пересоздание ячеек: смена фабрики номеров строк заставляет поле нарисовать абзацы заново с новым режимом переноса
+        area.setParagraphGraphicFactory(lineNumbers ? LineNumberFactory.get(area) : null);
+        Runnable relayout = () -> {
+            int top = area.firstVisibleParToAllParIndex();
+            area.requestLayout();
+            if (area.getLength() > 0 && top >= 0 && top < area.getParagraphs().size()) area.showParagraphAtTop(top);
+            if (!wrap) area.scrollXToPixel(0);
+        };
+        Platform.runLater(() -> { if (area.isWrapText() == wrap) { relayout.run(); Platform.runLater(relayout); } });
+    }
 
     public void setLineNumbers(boolean on) {
         if (on == lineNumbers) return;

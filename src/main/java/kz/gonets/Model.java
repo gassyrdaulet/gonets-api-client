@@ -31,6 +31,8 @@ public final class Model {
         public List<Item> history = new ArrayList<>();
         public List<Env> envs = new ArrayList<>();
         public String activeEnv = "default";
+        /** Последний ответ каждого сохранённого запроса (по id): показывается при открытии запроса. */
+        public Map<String, Http.Result> responses = new LinkedHashMap<>();
         public UiPrefs ui;
         /** Старый формат: плоский список запросов (переносится в tree при загрузке). */
         public List<Item> requests;
@@ -54,6 +56,8 @@ public final class Model {
         public ReqAuth auth;
         public ReqOpts opts;
         public Boolean sign;
+        /** Окружение, выбранное для этого запроса (null — как сейчас выбрано в окне). */
+        public String envId;
 
         public boolean folder() { return "folder".equals(type); }
 

@@ -86,8 +86,9 @@ class EnvDialog {
         pick.setMaxWidth(Double.MAX_VALUE);
         HBox.setHgrow(pick, Priority.ALWAYS);
         Button add = Ui.button("+ Новое", "small");
+        Button dup = Ui.button("Клонировать", "small");
         Button del = Ui.button("Удалить", "small");
-        HBox top = row(pick, add, del);
+        HBox top = row(pick, add, dup, del);
 
         name.setMaxWidth(Double.MAX_VALUE);
         HBox.setHgrow(name, Priority.ALWAYS);
@@ -198,9 +199,25 @@ class EnvDialog {
             main.persist();
             fill();
         });
+        dup.setOnAction(e -> {
+            Env src = env(editId);
+            if (src == null) return;
+            Env n = kz.gonets.Json.copy(src, Env.class);
+            n.id = kz.gonets.Model.uid();
+            n.name = src.name + " (копия)";
+            List<Env> envs = main.state().envs;
+            envs.add(envs.indexOf(src) + 1, n);
+            editId = n.id;
+            main.persist();
+            fill();
+            name.requestFocus();
+            name.selectAll();
+        });
         del.setOnAction(e -> {
             List<Env> envs = main.state().envs;
             if (envs.size() <= 1) { Ui.toast(stage, "Должно остаться хотя бы одно окружение"); return; }
+            Env victim = env(editId);
+            if (victim != null && !Ui.confirm(stage, "Удалить окружение «" + victim.name + "» вместе с переменными?", "Удалить", "Отмена")) return;
             envs.removeIf(x -> x.id.equals(editId));
             if (envs.stream().noneMatch(x -> x.id.equals(main.state().activeEnv))) main.state().activeEnv = envs.get(0).id;
             editId = envs.get(0).id;

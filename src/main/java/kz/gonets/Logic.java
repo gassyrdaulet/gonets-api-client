@@ -264,6 +264,7 @@ public final class Logic {
     public static String norm(Item r) {
         Item c = Json.copy(r, Item.class);
         c.type = null;
+        c.envId = null; // выбор окружения правкой запроса не считается
         c.sign = Boolean.TRUE.equals(r.sign);
         c.params = filled(r.params);
         c.headers = filled(r.headers);

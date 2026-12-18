@@ -52,9 +52,21 @@ public final class ScrollThumb {
     }
 
     private static void attach(ScrollBar sb, double min) {
+        attach(sb, min, 0);
+    }
+
+    /** Ползунок появляется вместе со скином полосы, а скин создаётся позже показа: пока его нет, пробуем снова. */
+    private static void attach(ScrollBar sb, double min, int attempt) {
         Platform.runLater(() -> {
             Node thumb = sb.lookup(".thumb");
-            if (!(thumb instanceof StackPane pane)) return;
+            if (!(thumb instanceof StackPane pane)) {
+                if (attempt < 40) {
+                    if (attempt == 0) sb.skinProperty().addListener((o, a, b) -> { if (b != null) attach(sb, min, 1); });
+                    attach(sb, min, attempt + 1);
+                }
+                return;
+            }
+            if (pane.getProperties().putIfAbsent("gn-pill", true) != null) return;
             Region pill = new Region();
             pill.getStyleClass().add("thumb-pill");
             pill.setManaged(false);

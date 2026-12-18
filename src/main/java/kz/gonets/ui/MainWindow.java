@@ -79,7 +79,7 @@ import java.util.regex.Pattern;
 
 /** Главное окно: коллекции и история слева, запрос и ответ справа. */
 public class MainWindow {
-    private static final int HL_LIVE = 20000, HL_BIG = 8_000_000, RES_BIG = 500000, RES_HL_BIG = 8_000_000; // RES_BIG — выше номера строк отключаются, подсветка живёт до RES_HL_BIG
+    private static final int HL_LIVE = 20000, HL_BIG = 8_000_000, RES_BIG = 5_000_000, RES_HL_BIG = 8_000_000; // RES_BIG — выше номера строк отключаются, подсветка живёт до RES_HL_BIG
     private static final List<String> METHODS = List.of("GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS");
 
     private final Stage stage;
@@ -302,6 +302,7 @@ public class MainWindow {
 
     /** Перенос старых форматов данных (как при старте прежней страницы). */
     private List<String> migrate() {
+        if (state.responses == null) state.responses = new LinkedHashMap<>();
         List<String> notes = new ArrayList<>();
         if (state.tree == null) state.tree = new ArrayList<>();
         if (state.drafts == null) state.drafts = new LinkedHashMap<>();
@@ -382,7 +383,21 @@ public class MainWindow {
         StackPane.setAlignment(sideSearchClear, Pos.CENTER_RIGHT);
         sideCount.setVisible(false);
         sideCount.setManaged(false);
-        VBox searchWrap = Ui.cls(new VBox(4, searchBox, sideCount), "side-search-box");
+        // свернуть / развернуть все папки
+        Button foldAll = Ui.button("", "icon-btn"), unfoldAll = Ui.button("", "icon-btn");
+        foldAll.setGraphic(icon("M5 4l5 4 5-4M5 16l5-4 5 4", "icon-line"));   // стрелки к центру
+        unfoldAll.setGraphic(icon("M5 8l5-4 5 4M5 12l5 4 5-4", "icon-line")); // стрелки от центра
+        foldAll.setTooltip(new Tooltip("Свернуть все папки"));
+        unfoldAll.setTooltip(new Tooltip("Развернуть все папки"));
+        foldAll.setFocusTraversable(false);
+        unfoldAll.setFocusTraversable(false);
+        foldAll.setOnAction(e -> setAllFolders(false));
+        unfoldAll.setOnAction(e -> setAllFolders(true));
+        HBox.setHgrow(searchBox, Priority.ALWAYS);
+        HBox searchRow = new HBox(4, searchBox, foldAll, unfoldAll);
+        searchRow.setAlignment(Pos.CENTER_LEFT);
+        searchBox.setMaxWidth(Double.MAX_VALUE);
+        VBox searchWrap = Ui.cls(new VBox(4, searchRow, sideCount), "side-search-box");
         sideList.getStyleClass().add("side-list");
         ScrollThumb.gap(sideList);
         sideList.setCellFactory(l -> new SideCell());
@@ -580,6 +595,7 @@ public class MainWindow {
         envSel.valueProperty().addListener((o, a, b) -> {
             if (suppress || b == null) return;
             state.activeEnv = b;
+            rememberEnv(b);
             persist();
             if (reqTab.equals("auth")) renderReqTab();
         });
@@ -800,6 +816,13 @@ public class MainWindow {
 
     private Env activeEnv() { return envById(state.activeEnv); }
 
+    /** Окружение запоминается в запросе (и в сохранённом, и в открытом): сама по себе смена окружения «не сохранённой правкой» не считается. */
+    private void rememberEnv(String id) {
+        cur.envId = id;
+        Logic.Loc loc = Logic.locate(state, cur.id);
+        if (loc != null && !loc.node().folder()) loc.node().envId = id;
+    }
+
     void renderEnvSel() {
         suppress = true;
         try {
@@ -1003,6 +1026,15 @@ public class MainWindow {
         }
     }
 
+    private void setAllFolders(boolean open) {
+        Deque<List<Item>> todo = new ArrayDeque<>(List.of(state.tree));
+        while (!todo.isEmpty()) {
+            for (Item n : todo.pop()) if (n.folder()) { n.open = open; todo.push(n.children); }
+        }
+        persist();
+        renderSide();
+    }
+
     private void deleteRow(Row r) {
         Item node = r.node;
         switch (r.kind) {
@@ -1032,6 +1064,7 @@ public class MainWindow {
     private void dropDrafts(Item node) {
         drafts.remove(node.id);
         draftBase.remove(node.id);
+        state.responses.remove(node.id);
         if (node.folder() && node.children != null) for (Item c : node.children) dropDrafts(c);
     }
 
@@ -1337,7 +1370,7 @@ public class MainWindow {
         VBox box = Ui.cls(new VBox(8, top), "col");
         if (!"none".equals(cur.bodyType)) {
             Highlight.Mode mode = "json".equals(cur.bodyType) ? Highlight.Mode.JSON : Logic.isXml(cur) ? Highlight.Mode.XML : Highlight.Mode.VARS;
-            bodyEditor.setPlaceholder("form".equals(cur.bodyType) ? "a=1&b=2" : Logic.isXml(cur) ? "<root/>" : "{ }");
+            bodyEditor.setPlaceholder(""); // подсказка по центру пустого поля («{ }») только мешала
             if (!bodyEditor.getText().equals(cur.body)) bodyEditor.setText(cur.body);
             bodyEditor.setMode(mode, true); // {{переменные}} подсвечиваются во всех типах тела
             Node ed = bodyEditor.node();
@@ -1782,9 +1815,14 @@ public class MainWindow {
             suppress = false;
         }
         if (!bodyEditor.getText().equals(cur.body)) bodyEditor.setText(cur.body);
+        if (cur.envId != null && envById(cur.envId) != null && !cur.envId.equals(state.activeEnv)) {
+            state.activeEnv = cur.envId;
+            persist();
+            renderEnvSel();
+        }
         renderReqTab();
         renderSide();
-        setResult(null);
+        setResult(state.responses.get(cur.id));
         markLoaded();
     }
 
@@ -1797,6 +1835,7 @@ public class MainWindow {
         suppress = true;
         nameField.setText(cur.name);
         suppress = false;
+        if (cur.envId == null) cur.envId = state.activeEnv;
         Item copy = Json.copy(cur, Item.class);
         copy.type = "req";
         Logic.Loc loc = Logic.locate(state, cur.id);
@@ -1806,6 +1845,7 @@ public class MainWindow {
             if (folder != null && folder.node().folder()) { folder.node().children.add(0, copy); folder.node().open = true; }
             else state.tree.add(0, copy);
         }
+        if (lastRes != null) keepResponse(cur.id, lastRes);
         persist();
         side = "coll";
         renderSide();
@@ -1865,6 +1905,7 @@ public class MainWindow {
             toast("В окружении не указан файл ключа для транспортной подписи ШЭП");
             return;
         }
+        rememberEnv(state.activeEnv); // запрос запоминает окружение, с которым отправлен
         kz.gonets.Gen gen = new kz.gonets.Gen();
         Env env = activeEnv();
         Http.Spec spec = Logic.spec(state, cur, env, true, gen);
@@ -1883,6 +1924,7 @@ public class MainWindow {
             r.requestName = snapshot.name;
             r.requestUrl = snapshot.url;
             setResult(r);
+            if (Logic.locate(state, snapshot.id) != null) keepResponse(snapshot.id, r);
             state.history.removeIf(h -> nz(h.method).equals(snapshot.method) && nz(h.url).equals(snapshot.url));
             snapshot.id = Model.uid();
             snapshot.name = snapshot.url;
@@ -1921,6 +1963,15 @@ public class MainWindow {
 
     // ---------- ответ ----------
     private boolean resEditorNoLines;
+
+    private static final int KEEP_BODY = 2 * 1024 * 1024;
+
+    /** Последний ответ запроса сохраняется вместе с данными (длинное тело обрезается), чтобы он был виден после перезапуска. */
+    private void keepResponse(String id, Http.Result r) {
+        Http.Result c = Json.copy(r, Http.Result.class);
+        if (c.body != null && c.body.length() > KEEP_BODY) c.body = c.body.substring(0, KEEP_BODY);
+        state.responses.put(id, c);
+    }
 
     private void setResult(Http.Result r) {
         lastRes = r;
@@ -1971,7 +2022,7 @@ public class MainWindow {
             return;
         }
         String text = lastRes.body == null ? "" : lastRes.body;
-        if (text.isEmpty()) {
+        if (text.isEmpty() || "\"\"".equals(text.strip())) { // пустая строка в JSON ("") — тоже пустое тело
             resContent.getChildren().setAll(Ui.cls(new Label("Пустое тело ответа"), "empty"));
             find.refresh();
             return;
@@ -2008,7 +2059,8 @@ public class MainWindow {
         int lines = 1;
         for (int i = 0; i < t.length(); i++) if (t.charAt(i) == '\n') lines++;
         int sel = resEditor.area().getSelection().getLength();
-        resStatus.setText("строк: " + lines + " · символов: " + t.length() + (sel > 0 ? " · выделено: " + sel : ""));
+        resStatus.setText("строк: " + lines + " · символов: " + t.length() + (sel > 0 ? " · выделено: " + sel : "")
+                + (ui.lines && resEditorNoLines ? " · номера строк выключены (очень большой ответ или одна длинная строка)" : ""));
     }
 
     /**

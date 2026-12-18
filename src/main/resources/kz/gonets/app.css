@@ -192,6 +192,9 @@
 .method { -fx-font-family: "Consolas", monospace; -fx-font-weight: bold; -fx-font-size: 0.85em; -fx-min-width: 3.6em; }
 
 /* ---------- левая панель ---------- */
+.side-tools { -fx-padding: 0 10 8 10; }
+.side-tools .side-search-box { -fx-padding: 0; }
+.side-tools .tool-btn { -fx-padding: 0.3em 0.55em; -fx-font-size: 1em; }
 .aside { -fx-background-color: c-panel; -fx-border-color: transparent c-line transparent transparent; }
 .aside-head { -fx-padding: 10 8 8 14; }
 .app-title { -fx-font-size: 1.15em; -fx-font-weight: bold; }
@@ -308,13 +311,13 @@
 .scroll-bar .thumb-pill { -fx-background-color: c-thumb; -fx-background-radius: 6; -fx-background-insets: 1; }
 .scroll-bar .thumb.fat:hover .thumb-pill, .scroll-bar .thumb.fat:pressed .thumb-pill { -fx-background-color: c-thumb-hover; }
 /* пока полосы прокрутки нет, справа остаётся место под неё: ширина содержимого не прыгает */
-.side-list.no-vbar { -fx-padding: 0 16 10 6; }
-.scroll-pane.no-vbar { -fx-padding: 0 10 0 0; }
-.code-scroll.no-vbar { -fx-padding: 0 10 0 0; }
+.side-list.no-vbar { -fx-padding: 0 18 10 6; }
+.scroll-pane.no-vbar { -fx-padding: 0 12 0 0; }
+.code-scroll.no-vbar { -fx-padding: 0 12 0 0; }
 .scroll-bar .increment-button, .scroll-bar .decrement-button { -fx-padding: 0; -fx-background-color: transparent; }
 .scroll-bar .increment-arrow, .scroll-bar .decrement-arrow { -fx-padding: 0; -fx-shape: none; }
-.scroll-bar:vertical { -fx-pref-width: 10; }
-.scroll-bar:horizontal { -fx-pref-height: 10; }
+.scroll-bar:vertical { -fx-pref-width: 12; }
+.scroll-bar:horizontal { -fx-pref-height: 12; }
 .virtualized-scroll-pane { -fx-background-color: transparent; }
 
 /* ---------- редактор кода (RichTextFX) ---------- */
