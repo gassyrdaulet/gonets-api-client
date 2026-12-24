@@ -118,7 +118,8 @@ public class MainWindow {
     private final Button sideSearchClear = Ui.button("✕", "flat", "search-clear");
     private final Label sideCount = Ui.hint("");
     private final ListView<Row> sideList = new ListView<>();
-    private final Button newReq = Ui.button("+ Запрос", "small"), newFolder = Ui.button("+ Папка", "small"), importCurl = Ui.button("Импорт cURL", "small");
+    private final Button newReq = Ui.button("＋ Запрос", "small", "primary"), newFolder = Ui.button("＋ Папка", "small"), importCurl = Ui.button("Импорт cURL", "small"),
+            clearHistSide = Ui.button("Очистить историю", "small");
     private final Button collapseSide = Ui.button("", "icon-btn");
     private WindowChrome chrome;
 
@@ -404,11 +405,15 @@ public class MainWindow {
         sideList.setPlaceholder(new Label(""));
         VBox.setVgrow(sideList, Priority.ALWAYS);
         for (Button b : List.of(newReq, newFolder, importCurl)) { HBox.setHgrow(b, Priority.ALWAYS); b.setMaxWidth(Double.MAX_VALUE); }
-        newReq.setTooltip(new Tooltip("Новый запрос"));
-        newFolder.setTooltip(new Tooltip("Создать папку"));
+        newReq.setTooltip(new Tooltip("Новый пустой запрос"));
+        newFolder.setTooltip(new Tooltip("Создать папку в коллекции"));
+        importCurl.setTooltip(new Tooltip("Создать запрос из команды cURL"));
+        clearHistSide.setTooltip(new Tooltip("Удалить всю историю запросов"));
+        HBox.setHgrow(clearHistSide, Priority.ALWAYS);
+        clearHistSide.setMaxWidth(Double.MAX_VALUE);
         // кнопки переносятся на вторую строку, если панель узкая: подписи всегда видны целиком
-        for (Button ab : List.of(newReq, newFolder, importCurl)) ab.setMinWidth(Region.USE_PREF_SIZE);
-        FlowPane actions = Ui.cls(new FlowPane(6, 6, newReq, newFolder, importCurl), "side-actions");
+        for (Button ab : List.of(newReq, newFolder, importCurl, clearHistSide)) ab.setMinWidth(Region.USE_PREF_SIZE);
+        FlowPane actions = Ui.cls(new FlowPane(6, 6, newReq, newFolder, importCurl, clearHistSide), "side-actions");
         sidebar.getChildren().addAll(sideTabs, searchWrap, sideList, actions);
         sidebar.getStyleClass().add("aside");
         sidebar.setMinWidth(180);
@@ -602,6 +607,14 @@ public class MainWindow {
         newReq.setOnAction(e -> openRequest(newBlank(), null));
         newFolder.setOnAction(e -> newFolder());
         importCurl.setOnAction(e -> showCurl());
+        clearHistSide.setOnAction(e -> {
+            if (state.history.isEmpty()) { toast("История и так пуста"); return; }
+            if (!Ui.confirm(stage, "Удалить всю историю (" + state.history.size() + " запр.)?", "Удалить", "Отмена")) return;
+            state.history.clear();
+            persist();
+            renderSide();
+            toast("История очищена");
+        });
         revertBtn.setOnAction(e -> revert());
         tabColl.setOnAction(e -> { side = "coll"; renderSide(); });
         tabHist.setOnAction(e -> { side = "hist"; renderSide(); });
@@ -929,6 +942,9 @@ public class MainWindow {
         (side.equals("coll") ? tabColl : tabHist).getStyleClass().add("primary");
         newFolder.setVisible(side.equals("coll"));
         newFolder.setManaged(side.equals("coll"));
+        clearHistSide.setVisible(side.equals("hist"));
+        clearHistSide.setManaged(side.equals("hist"));
+        clearHistSide.setDisable(state.history.isEmpty());
         curTokens = queryTokens();
         visibleIds = null;
         boolean showCount = !curTokens.isEmpty();
@@ -1714,7 +1730,7 @@ public class MainWindow {
                 if (v != null && !v.isBlank()) return v;
             }
         } catch (Exception ignored) { }
-        return "1.0.1";
+        return "1.0.2";
     }
 
     /** Окно «О программе»: что это, версия, окружение и данные. */
@@ -1979,6 +1995,11 @@ public class MainWindow {
         Platform.runLater(this::updateMinSize);
     }
 
+    private static String fmtSentAt(long ms) {
+        return java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss.SSS")
+                .withZone(java.time.ZoneId.systemDefault()).format(java.time.Instant.ofEpochMilli(ms));
+    }
+
     private void renderRes() {
         activate(resTabBtns, resTab);
         resMeta.getChildren().clear();
@@ -1991,6 +2012,7 @@ public class MainWindow {
         }
         if (lastRes.error != null) {
             resMeta.getChildren().add(Ui.cls(new Label("Ошибка"), "status", "serr"));
+            if (lastRes.sentAt > 0) resMeta.getChildren().add(meta("Отправлен", bold(fmtSentAt(lastRes.sentAt))));
             cResHeaders.setText("");
             showRes(lastRes.error, Highlight.Mode.PLAIN, false);
             resEditor.area().getStyleClass().add("err-text");
@@ -1998,6 +2020,9 @@ public class MainWindow {
         }
         Label st = Ui.cls(new Label(lastRes.status + " " + lastRes.statusText), "status", "s" + String.valueOf(lastRes.status).charAt(0));
         resMeta.getChildren().addAll(meta("Статус", st), meta("Время", bold(lastRes.timeMs + " мс")), meta("Размер", bold(Pretty.size(lastRes.size))));
+        if (lastRes.sentAt > 0) {
+            resMeta.getChildren().add(meta("Отправлен", bold(fmtSentAt(lastRes.sentAt))));
+        }
         if (lastRes.authAction != null) {
             HBox t = meta("Токен", bold(EnvDialog.AUTH_ACTION.getOrDefault(lastRes.authAction, lastRes.authAction)));
             Tooltip.install(t, new Tooltip("Токен действует до " + EnvDialog.fmtTime(lastRes.expiresAt)));

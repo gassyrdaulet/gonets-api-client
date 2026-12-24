@@ -2,7 +2,7 @@
   <img src="build/icon.png" alt="GoNets" width="128">
 </p>
 
-<h1 align="center">GoNets 1.0.1</h1>
+<h1 align="center">GoNets 1.1.0</h1>
 
 Бесплатный и лёгкий аналог Postman: не требует регистрации и входа через интернет, работает быстро и без лагов.
 
