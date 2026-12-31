@@ -4,6 +4,7 @@ import javafx.animation.PauseTransition;
 import javafx.application.Platform;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
+import javafx.scene.control.IndexRange;
 import javafx.scene.control.Label;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
@@ -11,9 +12,12 @@ import javafx.scene.layout.StackPane;
 import javafx.util.Duration;
 import kz.gonets.Highlight;
 import kz.gonets.Highlight.Range;
+import org.fxmisc.flowless.VirtualFlow;
 import org.fxmisc.flowless.VirtualizedScrollPane;
+import org.fxmisc.richtext.Caret;
 import org.fxmisc.richtext.CodeArea;
 import org.fxmisc.richtext.LineNumberFactory;
+import org.reactfx.collection.MemoizationList;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -24,7 +28,7 @@ import java.util.function.Consumer;
  * Короткий текст красится сразу, средний с задержкой, очень большой не красится (как в прежней странице).
  */
 public class CodeEditor {
-    private final CodeArea area = new CodeArea();
+    private final CodeArea area = new Area();
     private final StackPane root;
     private final Label note = new Label();
     private final PauseTransition delay = new PauseTransition(Duration.millis(200));
@@ -38,6 +42,26 @@ public class CodeEditor {
     private Consumer<String> onChange;
 
     /**
+     * Без переноса строк RichTextFX, когда в строке есть выделение, прокручивает поле к началу выделения, а не к курсору:
+     * при Shift+стрелках курсор уходил за край. На время раскладки (только там поле следует за курсором) сообщаем,
+     * что выделения в строке нет, и поле прокручивается к самому курсору.
+     */
+    private static final class Area extends CodeArea {
+        private boolean inLayout;
+
+        @Override
+        protected void layoutChildren() {
+            inLayout = true;
+            try { super.layoutChildren(); } finally { inLayout = false; }
+        }
+
+        @Override
+        public IndexRange getParagraphSelection(int paragraph) {
+            return inLayout ? new IndexRange(0, 0) : super.getParagraphSelection(paragraph);
+        }
+    }
+
+    /**
      * @param editable  можно ли редактировать
      * @param liveLimit до какой длины подсветка обновляется сразу
      * @param bigLimit  с какой длины подсветка выключается
@@ -46,6 +70,12 @@ public class CodeEditor {
         this.liveLimit = liveLimit;
         this.bigLimit = bigLimit;
         area.setEditable(editable);
+        if (!editable) {
+            // по умолчанию в поле только для чтения курсора нет; показываем мигающий, пока поле в фокусе
+            Caret caret = area.getCaretSelectionBind().getUnderlyingCaret();
+            caret.setShowCaret(Caret.CaretVisibility.OFF);
+            area.focusedProperty().addListener((o, a, b) -> caret.setShowCaret(b ? Caret.CaretVisibility.ON : Caret.CaretVisibility.OFF));
+        }
         area.getStyleClass().add("code");
         area.setWrapText(true);
         area.setParagraphGraphicFactory(LineNumberFactory.get(area));
@@ -122,7 +152,10 @@ public class CodeEditor {
      * (отсюда «иногда не включается, иногда не выключается»), поэтому раскладка обновляется принудительно.
      */
     public void setWrap(boolean wrap) {
-        if (area.isWrapText() != wrap) area.setWrapText(wrap);
+        if (area.isWrapText() != wrap) {
+            area.setWrapText(wrap);
+            forgetLineSizes();
+        }
         // пересоздание ячеек: смена фабрики номеров строк заставляет поле нарисовать абзацы заново с новым режимом переноса
         area.setParagraphGraphicFactory(lineNumbers ? LineNumberFactory.get(area) : null);
         Runnable relayout = () -> {
@@ -132,6 +165,32 @@ public class CodeEditor {
             if (!wrap) area.scrollXToPixel(0);
         };
         Platform.runLater(() -> { if (area.isWrapText() == wrap) { relayout.run(); Platform.runLater(relayout); } });
+    }
+
+    /**
+     * Список строк (Flowless) помнит ширину и высоту всех уже показанных строк и при смене переноса их не сбрасывает:
+     * оставалась горизонтальная полоса, и текст не переносился. Открытого способа сбросить размеры нет, поэтому через
+     * рефлексию; если в другой версии библиотеки поля изменятся, поле продолжит работать как раньше.
+     */
+    private void forgetLineSizes() {
+        try {
+            for (Node n : area.getChildrenUnmodifiable()) {
+                if (!(n instanceof VirtualFlow<?, ?>)) continue;
+                Object sizes = privateField(VirtualFlow.class, n, "sizeTracker");
+                for (String name : new String[]{"breadths", "lengths"}) {
+                    MemoizationList<?> list = (MemoizationList<?>) privateField(sizes.getClass(), sizes, name);
+                    list.forget(0, list.size());
+                }
+            }
+        } catch (ReflectiveOperationException | RuntimeException ex) {
+            // останется прежнее поведение
+        }
+    }
+
+    private static Object privateField(Class<?> type, Object owner, String name) throws ReflectiveOperationException {
+        java.lang.reflect.Field f = type.getDeclaredField(name);
+        f.setAccessible(true);
+        return f.get(owner);
     }
 
     public void setLineNumbers(boolean on) {
